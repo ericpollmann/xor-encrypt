@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XOR Hashing Demo</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .header {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 10px;
+        }
+        
+        .panes {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .pane {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            min-height: 500px;
+        }
+        
+        .pane h2 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        .pane-1 { border-top: 4px solid #28a745; }
+        .pane-2 { border-top: 4px solid #dc3545; }
+        .pane-3 { border-top: 4px solid #007bff; }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        @media (max-width: 1200px) {
+            .panes {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        .canvas-wrapper {
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .canvas-wrapper h3 {
+            margin: 10px 0;
+            color: #333;
+            font-size: 14px;
+        }
+        
+        canvas {
+            border: 2px solid #333;
+            border-radius: 5px;
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 0 auto;
+        }
+        
+        .explanation {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-top: 20px;
+        }
+        
+        .key-status {
+            font-size: 12px;
+            margin-top: 10px;
+            padding: 8px;
+            border-radius: 4px;
+            text-align: center;
+        }
+        
+        .key-empty {
+            background: #f8f9fa;
+            color: #6c757d;
+            border: 1px solid #dee2e6;
+        }
+        
+        .key-active {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .math-example {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        
+        .binary-display {
+            font-family: 'Courier New', monospace;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>XOR Encryption & Decryption Demo</h1>
+        <p class="subtitle">See how XOR operations work with images - encrypt and decrypt in real-time!</p>
+        <button onclick="showExplanation()">Show Math Explanation</button>
+    </div>
+    
+    <div class="panes">
+        <!-- Pane 1: Original Image -->
+        <div class="pane pane-1">
+            <h2>📷 Step 1: Load Image</h2>
+            <div class="control-group">
+                <label for="imageInput">Choose an Image:</label>
+                <input type="file" id="imageInput" accept="image/*">
+            </div>
+            <div class="canvas-wrapper">
+                <h3>Original Image</h3>
+                <canvas id="originalCanvas" width="250" height="250"></canvas>
+            </div>
+        </div>
+        
+        <!-- Pane 2: Encryption -->
+        <div class="pane pane-2">
+            <h2>🔐 Step 2: Encrypt</h2>
+            <div class="control-group">
+                <label for="encryptKey">Encryption Key:</label>
+                <input type="text" id="encryptKey" placeholder="Enter encryption key..." value="hello">
+            </div>
+            <div class="canvas-wrapper">
+                <h3>Encrypted Image</h3>
+                <canvas id="encryptedCanvas" width="250" height="250"></canvas>
+                <div id="encryptStatus" class="key-status key-active">Key active: "hello"</div>
+            </div>
+        </div>
+        
+        <!-- Pane 3: Decryption -->
+        <div class="pane pane-3">
+            <h2>🔓 Step 3: Decrypt</h2>
+            <div class="control-group">
+                <label for="decryptKey">Decryption Key:</label>
+                <input type="text" id="decryptKey" placeholder="Enter decryption key...">
+            </div>
+            <div class="canvas-wrapper">
+                <h3>Decrypted Image</h3>
+                <canvas id="decryptedCanvas" width="250" height="250"></canvas>
+                <div id="decryptStatus" class="key-status key-empty">Enter the same key to decrypt</div>
+            </div>
+        </div>
+    </div>
+        
+        <div id="mathExplanation" class="explanation hidden">
+            <h3>How XOR and Modulo Math Work:</h3>
+            <div class="math-example">
+                <h4>What is XOR (⊕)?</h4>
+                <p>XOR means "exclusive or" - it's like addition, but with special rules:</p>
+                <ul>
+                    <li>0 ⊕ 0 = 0 (same values = 0)</li>
+                    <li>0 ⊕ 1 = 1 (different values = 1)</li>
+                    <li>1 ⊕ 0 = 1 (different values = 1)</li>
+                    <li>1 ⊕ 1 = 0 (same values = 0)</li>
+                </ul>
+                <p><strong>Cool fact:</strong> If A ⊕ B = C, then C ⊕ B = A! This is why XOR is reversible.</p>
+            </div>
+            
+            <div class="math-example">
+                <h4>Modulo Math (%):</h4>
+                <p>Modulo gives you the remainder after division:</p>
+                <ul>
+                    <li>7 % 3 = 1 (because 7 ÷ 3 = 2 remainder 1)</li>
+                    <li>10 % 4 = 2 (because 10 ÷ 4 = 2 remainder 2)</li>
+                    <li>15 % 5 = 0 (because 15 ÷ 5 = 3 remainder 0)</li>
+                </ul>
+                <p>We use modulo to keep numbers in a specific range (0-255 for colors).</p>
+            </div>
+            
+            <div id="binaryExample" class="binary-display">
+                <!-- This will be filled with live examples -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let originalImageData = null;
+        let encryptedImageData = null;
+        
+        // Simple PRNG based on Linear Congruential Generator
+        class SimpleRNG {
+            constructor(seed) {
+                this.seed = seed % 2147483647;
+                if (this.seed <= 0) this.seed += 2147483646;
+            }
+            
+            next() {
+                this.seed = (this.seed * 16807) % 2147483647;
+                return (this.seed - 1) / 2147483646;
+            }
+            
+            nextInt(max) {
+                return Math.floor(this.next() * max);
+            }
+        }
+        
+        // Convert string to array of bytes
+        function stringToBytes(str) {
+            const bytes = [];
+            for (let i = 0; i < str.length; i++) {
+                bytes.push(str.charCodeAt(i));
+            }
+            return bytes;
+        }
+        
+        // Simple hash function for the seed
+        function simpleHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash; // Convert to 32-bit integer
+            }
+            return Math.abs(hash);
+        }
+        
+        // Expand key to match data length using PRNG
+        function expandKey(keyString, targetLength) {
+            if (!keyString) return [];
+            
+            const baseKey = stringToBytes(keyString);
+            const seed = simpleHash(keyString);
+            const rng = new SimpleRNG(seed);
+            
+            const expandedKey = [];
+            
+            for (let i = 0; i < targetLength; i++) {
+                // Use base key cyclically, then add PRNG value
+                const baseValue = baseKey[i % baseKey.length];
+                const randomValue = rng.nextInt(256);
+                expandedKey.push((baseValue + randomValue) % 256);
+            }
+            
+            return expandedKey;
+        }
+        
+        // XOR operation with visual feedback
+        function xorWithKey(imageData, key) {
+            if (!key.length) return imageData;
+            
+            const data = imageData.data;
+            const result = new Uint8ClampedArray(data.length);
+            
+            for (let i = 0; i < data.length; i += 4) {
+                // XOR RGB channels (skip alpha channel)
+                result[i] = data[i] ^ key[i / 4 % key.length];     // Red
+                result[i + 1] = data[i + 1] ^ key[(i / 4 + 1) % key.length]; // Green  
+                result[i + 2] = data[i + 2] ^ key[(i / 4 + 2) % key.length]; // Blue
+                result[i + 3] = data[i + 3]; // Alpha (unchanged)
+            }
+            
+            return new ImageData(result, imageData.width, imageData.height);
+        }
+        
+        // Update encryption preview
+        function updateEncryption() {
+            if (!originalImageData) return;
+            
+            const keyString = document.getElementById('encryptKey').value;
+            const statusDiv = document.getElementById('encryptStatus');
+            
+            if (!keyString) {
+                statusDiv.textContent = 'Enter a key to encrypt';
+                statusDiv.className = 'key-status key-empty';
+                // Clear encrypted canvas
+                const canvas = document.getElementById('encryptedCanvas');
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                encryptedImageData = null;
+                updateDecryption(); // Clear decryption too
+                return;
+            }
+            
+            // Expand key to match image data size
+            const pixelCount = originalImageData.width * originalImageData.height;
+            const expandedKey = expandKey(keyString, pixelCount);
+            
+            // Apply XOR encryption
+            encryptedImageData = xorWithKey(originalImageData, expandedKey);
+            
+            // Display result
+            const canvas = document.getElementById('encryptedCanvas');
+            canvas.width = originalImageData.width;
+            canvas.height = originalImageData.height;
+            const ctx = canvas.getContext('2d');
+            ctx.putImageData(encryptedImageData, 0, 0);
+            
+            // Update status
+            statusDiv.textContent = `Key active: "${keyString}"`;
+            statusDiv.className = 'key-status key-active';
+            
+            // Update decryption
+            updateDecryption();
+            
+            // Update binary example
+            updateBinaryExample(keyString, originalImageData, expandedKey);
+        }
+        
+        // Update decryption preview
+        function updateDecryption() {
+            if (!encryptedImageData) {
+                // Clear decryption canvas and status
+                const canvas = document.getElementById('decryptedCanvas');
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                const statusDiv = document.getElementById('decryptStatus');
+                statusDiv.textContent = 'No encrypted image to decrypt';
+                statusDiv.className = 'key-status key-empty';
+                return;
+            }
+            
+            const keyString = document.getElementById('decryptKey').value;
+            const statusDiv = document.getElementById('decryptStatus');
+            const encryptKey = document.getElementById('encryptKey').value;
+            
+            if (!keyString) {
+                statusDiv.textContent = 'Enter the same key to decrypt';
+                statusDiv.className = 'key-status key-empty';
+                // Clear decrypted canvas
+                const canvas = document.getElementById('decryptedCanvas');
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                return;
+            }
+            
+            // Expand key to match image data size
+            const pixelCount = encryptedImageData.width * encryptedImageData.height;
+            const expandedKey = expandKey(keyString, pixelCount);
+            
+            // Apply XOR decryption (same operation as encryption!)
+            const decryptedImageData = xorWithKey(encryptedImageData, expandedKey);
+            
+            // Display result
+            const canvas = document.getElementById('decryptedCanvas');
+            canvas.width = encryptedImageData.width;
+            canvas.height = encryptedImageData.height;
+            const ctx = canvas.getContext('2d');
+            ctx.putImageData(decryptedImageData, 0, 0);
+            
+            // Update status based on key match
+            if (keyString === encryptKey) {
+                statusDiv.textContent = `✓ Correct key! Image decrypted`;
+                statusDiv.className = 'key-status key-active';
+            } else {
+                statusDiv.textContent = `✗ Wrong key: "${keyString}" ≠ "${encryptKey}"`;
+                statusDiv.className = 'key-status key-empty';
+            }
+        }
+        
+        // Load and display image
+        document.getElementById('imageInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.getElementById('originalCanvas');
+                    const ctx = canvas.getContext('2d');
+                    
+                    // Resize canvas to fit image while maintaining aspect ratio
+                    const maxSize = 250;
+                    const scale = Math.min(maxSize / img.width, maxSize / img.height);
+                    canvas.width = img.width * scale;
+                    canvas.height = img.height * scale;
+                    
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    
+                    // Update encryption and decryption
+                    updateEncryption();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+        
+        // Add event listeners for real-time updates
+        document.getElementById('encryptKey').addEventListener('input', updateEncryption);
+        document.getElementById('decryptKey').addEventListener('input', updateDecryption);
+        
+        function updateBinaryExample(keyString, imageData, key) {
+            const binaryDiv = document.getElementById('binaryExample');
+            
+            // Get first few pixels for demonstration
+            const firstPixel = [imageData.data[0], imageData.data[1], imageData.data[2]];
+            const keyValues = [key[0], key[1], key[2]];
+            const xorResult = [
+                firstPixel[0] ^ keyValues[0],
+                firstPixel[1] ^ keyValues[1], 
+                firstPixel[2] ^ keyValues[2]
+            ];
+            
+            let html = `<h4>Live Example with your data:</h4>`;
+            html += `<p><strong>Key:</strong> "${keyString}" → First 3 key bytes: [${keyValues.join(', ')}]</p>`;
+            html += `<p><strong>First pixel RGB:</strong> [${firstPixel.join(', ')}]</p>`;
+            html += `<div style="margin: 10px 0;">`;
+            
+            for (let i = 0; i < 3; i++) {
+                const channel = ['Red', 'Green', 'Blue'][i];
+                const orig = firstPixel[i];
+                const keyVal = keyValues[i];
+                const result = xorResult[i];
+                
+                html += `<div style="margin: 5px 0; padding: 5px; background: #f0f0f0; border-radius: 3px;">`;
+                html += `<strong>${channel}:</strong> ${orig} ⊕ ${keyVal} = ${result}<br>`;
+                html += `Binary: ${orig.toString(2).padStart(8, '0')} ⊕ ${keyVal.toString(2).padStart(8, '0')} = ${result.toString(2).padStart(8, '0')}`;
+                html += `</div>`;
+            }
+            
+            html += `</div>`;
+            html += `<p><em>The same process happens for every pixel in your image!</em></p>`;
+            
+            binaryDiv.innerHTML = html;
+        }
+        
+        function showExplanation() {
+            const explanation = document.getElementById('mathExplanation');
+            explanation.classList.toggle('hidden');
+        }
+        
+        // Load a default image for demonstration
+        window.addEventListener('load', function() {
+            // Create a simple default image
+            const canvas = document.getElementById('originalCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 200;
+            canvas.height = 200;
+            
+            // Create a colorful pattern
+            for (let x = 0; x < 200; x += 20) {
+                for (let y = 0; y < 200; y += 20) {
+                    ctx.fillStyle = `rgb(${(x + y) % 256}, ${(x * 2) % 256}, ${(y * 2) % 256})`;
+                    ctx.fillRect(x, y, 20, 20);
+                }
+            }
+            
+            originalImageData = ctx.getImageData(0, 0, 200, 200);
+            
+            // Trigger initial encryption
+            updateEncryption();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>XOR & ChaCha20 Image Demos (with Visualizer)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root { --bg:#0b1020; --card:#131b34; --ink:#e6e9f0; --muted:#9aa4bf;
+          --green:#1bb36b; --blue:#3b82f6; --rose:#ef4444; --grid:#1e2747; }
+  * { box-sizing:border-box; font-family:ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; }
+  body { margin:0; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1200px; margin:0 auto; padding:20px; }
+  h1 { font-size:clamp(22px, 3.2vw, 36px); margin:12px 0 6px; }
+  h2 { font-size:20px; margin:0 0 8px; }
+  .sub { color:var(--muted); margin-bottom:16px; }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-top:16px; }
+  @media (max-width: 980px) { .row { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--grid); border-radius:16px; padding:16px; box-shadow:0 6px 16px rgba(0,0,0,.25); }
+  .field { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; }
+  input[type="text"], input[type="number"] { flex:1; min-width:160px; background:#0e1530; color:var(--ink); border:1px solid #2a375f; border-radius:10px; padding:10px 12px; outline:none; }
+  input[type="text"]:focus, input[type="number"]:focus { border-color:var(--blue); }
+  input[type="file"] { color:var(--ink); }
+  .btn { cursor:pointer; background:#0e1530; color:var(--ink); border:1px solid #2a375f; padding:8px 12px; border-radius:10px; }
+  .btn:hover { background:#0f1736; border-color:#3c4b7f; }
+  .tag { display:inline-block; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid #31406e; color:#cbd5e1; }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+  canvas { width:100%; height:auto; border-radius:12px; border:1px solid #1f2a4e; background:#0a0f24; }
+  .bar { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
+  .mutebar { font-size:12px; padding:10px; border-radius:10px; margin-top:10px; }
+  .ok { color:#0f5132; background:#d1fae5; border:1px solid #34d399; }
+  .bad { color:#7f1d1d; background:#fee2e2; border:1px solid #ef4444; }
+  .section-title { margin-top:28px; display:flex; align-items:center; gap:10px; }
+  .explain { border:1px dashed #334155; padding:10px 12px; border-radius:10px; font-size:13px; background:#0f1730; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width: 980px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔐 Image Encryption Demos: XOR (teaching) & ChaCha20 (real stream cipher)</h1>
+  <div class="sub">First row: simple XOR with PRNG keystream. Second row: <strong>ChaCha20</strong> keystream with key/nonce/counter. Includes a visual Quarter-Round explainer.</div>
+
+  <!-- ============== ROW 1: XOR + PRNG ============== -->
+  <h2 class="section-title">Row 1 — XOR with PRNG keystream (teaching demo)</h2>
+  <div class="row">
+    <!-- Load -->
+    <section class="card">
+      <h3>📷 Step 1: Load Image</h3>
+      <div class="field"><input id="file" type="file" accept="image/*" /></div>
+      <label>Original Image</label>
+      <canvas id="cvOrig"></canvas>
+      <div class="bar"><button id="dlOrig" class="btn">Download</button></div>
+    </section>
+
+    <!-- Encrypt -->
+    <section class="card">
+      <h3>🔒 Step 2: Encrypt (PRNG keystream)</h3>
+      <div class="field">
+        <label class="tag">Key (any length)</label>
+        <input id="keyEnc" type="text" value="abcd" />
+        <button id="rnd16" class="btn">Random 16B</button>
+      </div>
+      <div class="hint">Key → UTF-8 → FNV-1a(32) seed → mulberry32 keystream (RGB bytes).</div>
+      <label style="margin-top:8px">Encrypted Image</label>
+      <canvas id="cvEnc"></canvas>
+      <div class="bar"><button id="dlEnc" class="btn">Download</button></div>
+      <div id="encInfo" class="mutebar ok">Keystream ready.</div>
+    </section>
+
+    <!-- Decrypt -->
+    <section class="card">
+      <h3>🔓 Step 3: Decrypt</h3>
+      <div class="field">
+        <label class="tag">Key (must match)</label>
+        <input id="keyDec" type="text" value="abc" />
+      </div>
+      <label style="margin-top:8px">Decrypted Image</label>
+      <canvas id="cvDec"></canvas>
+      <div class="bar"><button id="dlDec" class="btn">Download</button></div>
+      <div id="decOk" class="mutebar ok" style="display:none">✓ Keys match — exact recovery.</div>
+      <div id="decBad" class="mutebar bad" style="display:none">Key mismatch — <span id="pct"></span>% pixels exact.</div>
+    </section>
+  </div>
+
+  <!-- ============== ROW 2: CHACHA20 ============== -->
+  <h2 class="section-title">Row 2 — ChaCha20 keystream (real crypto) + Visual Quarter-Round</h2>
+  <div class="grid2">
+    <!-- ChaCha Controls & Canvases -->
+    <section class="card">
+      <h3>🔒 ChaCha20: Encrypt / Decrypt</h3>
+      <div class="field">
+        <label class="tag">Key (hex 32 bytes)</label>
+        <input id="ccKey" type="text" value="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" />
+        <button id="ccRndKey" class="btn">Random Key</button>
+      </div>
+      <div class="field">
+        <label class="tag">Nonce (hex 12 bytes)</label>
+        <input id="ccNonce" type="text" value="000000000000004a00000000" />
+        <button id="ccRndNonce" class="btn">Random Nonce</button>
+      </div>
+      <div class="field">
+        <label class="tag">Counter (uint32)</label>
+        <input id="ccCtr" type="number" value="1" min="0" />
+        <button id="ccSync" class="btn">Sync decrypt = encrypt</button>
+      </div>
+
+      <div class="row" style="grid-template-columns:1fr 1fr; gap:12px; margin-top:8px">
+        <div>
+          <label>Encrypted Image (ChaCha20)</label>
+          <canvas id="ccEnc"></canvas>
+          <div class="bar"><button id="dlCcEnc" class="btn">Download</button></div>
+        </div>
+        <div>
+          <label>Decrypted Image</label>
+          <canvas id="ccDec"></canvas>
+          <div class="bar"><button id="dlCcDec" class="btn">Download</button></div>
+        </div>
+      </div>
+      <div id="ccOk" class="mutebar ok" style="display:none">✓ Decrypt params matched — exact recovery.</div>
+      <div id="ccBad" class="mutebar bad" style="display:none">Params mismatch — not fully decrypted.</div>
+      <div class="hint">ChaCha20 builds a 4×4 matrix from constants, key, counter, nonce → runs 20 rounds (10 column + 10 diagonal) of Quarter-Rounds → adds original state → emits 64 bytes per block as the keystream.</div>
+    </section>
+
+    <!-- Visualizer -->
+    <section class="card">
+      <h3>🧠 Visual: ChaCha Quarter-Round (a,b,c,d)</h3>
+      <div class="field">
+        <label class="tag">Input words (hex)</label>
+        <input id="qrA" type="text" value="11111111" />
+        <input id="qrB" type="text" value="01020304" />
+        <input id="qrC" type="text" value="9b8d6f43" />
+        <input id="qrD" type="text" value="01234567" />
+        <button id="qrRun" class="btn">Animate Quarter-Round</button>
+      </div>
+      <canvas id="qrCanvas" style="width:100%; height:auto; aspect-ratio: 16/9;"></canvas>
+      <div class="hint">Quarter-Round does:<br>
+        1) <em>a += b</em>, <em>d ^= a</em>, <em>d &lt;&lt;&lt;= 16</em> &nbsp;→&nbsp;
+        2) <em>c += d</em>, <em>b ^= c</em>, <em>b &lt;&lt;&lt;= 12</em> &nbsp;→&nbsp;
+        3) <em>a += b</em>, <em>d ^= a</em>, <em>d &lt;&lt;&lt;= 8</em> &nbsp;→&nbsp;
+        4) <em>c += d</em>, <em>b ^= c</em>, <em>b &lt;&lt;&lt;= 7</em>.
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ===================== Utilities ===================== */
+const el = id => document.getElementById(id);
+const te = new TextEncoder();
+function download(canvas, name){ const a=document.createElement('a'); a.href=canvas.toDataURL('image/png'); a.download=name; a.click(); }
+function hexToBytes(hex) {
+  const s = hex.replace(/\s+/g,'').toLowerCase();
+  if (!/^[0-9a-f]*$/.test(s) || s.length % 2) return null;
+  const out = new Uint8Array(s.length/2);
+  for (let i=0;i<out.length;i++) out[i]=parseInt(s.slice(2*i,2*i+2),16);
+  return out;
+}
+function bytesToHex(u8){ return Array.from(u8,b=>b.toString(16).padStart(2,'0')).join(''); }
+function randBytes(n){ const u = new Uint8Array(n); (crypto.getRandomValues?crypto.getRandomValues(u):u).forEach((_,i)=>u[i]=Math.floor(Math.random()*256)); return u; }
+
+/* ===================== Row 1: PRNG XOR ===================== */
+// FNV-1a 32-bit and mulberry32 PRNG
+function fnv1a32(bytes){ let h=0x811c9dc5>>>0; for(let i=0;i<bytes.length;i++){ h^=bytes[i]; h=Math.imul(h,0x01000193)>>>0; } return h>>>0; }
+function mulberry32(seed){ let a=seed>>>0; return ()=>{ a=(a+0x6D2B79F5)>>>0; let t=Math.imul(a^(a>>>15),1|a); t^=t+Math.imul(t^(t>>>7),61|t); return ((t^(t>>>14))>>>0)/4294967296; }; }
+function keystreamPRNG(keyStr, N, W, H){ const kb=te.encode(keyStr); const seed=(fnv1a32(kb) ^ ((W&0xffff)<<16) ^ (H&0xffff))>>>0; const r=mulberry32(seed); const s=new Uint8Array(N); for(let i=0;i<N;i++) s[i]=(r()*256)|0; return s; }
+function xorStream(imageData, stream){ const out=new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height); const d=out.data; for(let i=0,j=0;i<d.length;i+=4){ d[i]^=stream[j++]; d[i+1]^=stream[j++]; d[i+2]^=stream[j++]; } return out; }
+function percentEqual(a,b){ let same=0,n=a.data.length; for(let i=0;i<n;i++) if(a.data[i]===b.data[i]) same++; return Math.round(10000*same/n)/100; }
+
+const file = el('file'), cvOrig = el('cvOrig'), cvEnc = el('cvEnc'), cvDec = el('cvDec');
+const keyEnc = el('keyEnc'), keyDec = el('keyDec'), rnd16 = el('rnd16');
+const dlOrig = el('dlOrig'), dlEnc = el('dlEnc'), dlDec = el('dlDec');
+const encInfo = el('encInfo'), decOk = el('decOk'), decBad = el('decBad'), pct = el('pct');
+
+let W=0,H=0, origData=null, encData=null;
+file.addEventListener('change', async e=>{
+  const f=e.target.files?.[0]; if(!f) return;
+  const url=URL.createObjectURL(f);
+  const img=new Image(); img.src=url;
+  try{ await img.decode(); }catch{ await new Promise(r=>img.onload=r); }
+  const s=Math.min(1,640/img.width); const w=Math.max(1,Math.round(img.width*s)), h=Math.max(1,Math.round(img.height*s));
+  W=w; H=h; cvOrig.width=w; cvOrig.height=h; cvEnc.width=w; cvEnc.height=h; cvDec.width=w; cvDec.height=h;
+  cvOrig.getContext('2d').drawImage(img,0,0,w,h);
+  URL.revokeObjectURL(url);
+  origData=cvOrig.getContext('2d').getImageData(0,0,w,h);
+  recomputePRNG();
+});
+keyEnc.addEventListener('input', recomputePRNG);
+keyDec.addEventListener('input', recomputePRNG);
+rnd16.addEventListener('click', ()=>{ const r=bytesToHex(randBytes(16)); keyEnc.value=r; keyDec.value=r; recomputePRNG(); });
+dlOrig.addEventListener('click', ()=>download(cvOrig,'original.png'));
+dlEnc.addEventListener('click', ()=>download(cvEnc,'xor-encrypted.png'));
+dlDec.addEventListener('click', ()=>download(cvDec,'xor-decrypted.png'));
+
+function recomputePRNG(){
+  if(!origData) return;
+  const streamEnc = keystreamPRNG(keyEnc.value, W*H*3, W, H);
+  encData = xorStream(origData, streamEnc);
+  cvEnc.getContext('2d').putImageData(encData,0,0);
+  encInfo.textContent = `Keystream length: ${streamEnc.length} bytes`;
+  const streamDec = keystreamPRNG(keyDec.value, W*H*3, W, H);
+  const decData = xorStream(encData, streamDec);
+  cvDec.getContext('2d').putImageData(decData,0,0);
+  const p = percentEqual(decData, origData);
+  decOk.style.display = (p===100)?'block':'none';
+  decBad.style.display = (p===100)?'none':'block';
+  pct.textContent = p.toFixed(2);
+}
+
+/* ===================== Row 2: ChaCha20 ===================== */
+// Minimal ChaCha20 (IETF variant: 32-byte key, 12-byte nonce, 32-bit counter)
+function rotl32(x,n){ return ((x<<n)|(x>>> (32-n)))>>>0; }
+function QR(state, a,b,c,d){ // quarter round in-place
+  state[a]=(state[a]+state[b])>>>0; state[d]^=state[a]; state[d]=rotl32(state[d],16);
+  state[c]=(state[c]+state[d])>>>0; state[b]^=state[c]; state[b]=rotl32(state[b],12);
+  state[a]=(state[a]+state[b])>>>0; state[d]^=state[a]; state[d]=rotl32(state[d], 8);
+  state[c]=(state[c]+state[d])>>>0; state[b]^=state[c]; state[b]=rotl32(state[b], 7);
+}
+function wordsToBytes(w){ const out=new Uint8Array(64); let p=0; for(let i=0;i<16;i++){ const v=w[i]; out[p++]= v &255; out[p++]=(v>>>8)&255; out[p++]=(v>>>16)&255; out[p++]=(v>>>24)&255; } return out; }
+function bytesToWordsLE(u8, off, nWords){ const w=new Uint32Array(nWords); let p=off||0; for(let i=0;i<nWords;i++){ w[i]=(u8[p]|(u8[p+1]<<8)|(u8[p+2]<<16)|(u8[p+3]<<24))>>>0; p+=4; } return w; }
+function chacha20Block(key32, counter, nonce12){
+  // constants
+  const c0=0x61707865, c1=0x3320646e, c2=0x79622d32, c3=0x6b206574;
+  const state = new Uint32Array(16);
+  state[0]=c0; state[1]=c1; state[2]=c2; state[3]=c3;
+  const kwords = bytesToWordsLE(key32,0,8); // 32B -> 8 words
+  state.set(kwords,4);
+  state[12]=counter>>>0;
+  const nwords = bytesToWordsLE(nonce12,0,3);
+  state[13]=nwords[0]; state[14]=nwords[1]; state[15]=nwords[2];
+
+  const working = new Uint32Array(state);
+  for(let i=0;i<10;i++){ // 20 rounds: 10 column + 10 diagonal
+    // column rounds
+    QR(working, 0,4, 8,12);
+    QR(working, 1,5, 9,13);
+    QR(working, 2,6,10,14);
+    QR(working, 3,7,11,15);
+    // diagonal rounds
+    QR(working, 0,5,10,15);
+    QR(working, 1,6,11,12);
+    QR(working, 2,7, 8,13);
+    QR(working, 3,4, 9,14);
+  }
+  for(let i=0;i<16;i++) working[i]=(working[i]+state[i])>>>0;
+  return wordsToBytes(working); // 64 bytes keystream block
+}
+function chacha20Keystream(key32, nonce12, counter, N){
+  const out=new Uint8Array(N); let used=0, ctr=counter>>>0;
+  while(used<N){
+    const block = chacha20Block(key32, ctr, nonce12); ctr=(ctr+1)>>>0;
+    const take = Math.min(64, N-used);
+    out.set(block.subarray(0,take), used); used+=take;
+  }
+  return out;
+}
+function applyStreamRGB(imageData, stream){ // XOR stream on RGB (alpha preserved)
+  const out=new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height);
+  const d=out.data; for(let i=0,j=0;i<d.length;i+=4){ d[i]^=stream[j++]; d[i+1]^=stream[j++]; d[i+2]^=stream[j++]; } return out;
+}
+
+// Bind ChaCha UI
+const ccKey = el('ccKey'), ccNonce = el('ccNonce'), ccCtr = el('ccCtr');
+const ccRndKey = el('ccRndKey'), ccRndNonce = el('ccRndNonce'), ccSync = el('ccSync');
+const ccEnc = el('ccEnc'), ccDec = el('ccDec'), ccOk = el('ccOk'), ccBad = el('ccBad');
+const dlCcEnc = el('dlCcEnc'), dlCcDec = el('dlCcDec');
+
+[ccKey, ccNonce, ccCtr].forEach(x=>x.addEventListener('input', recomputeChaCha));
+ccRndKey.addEventListener('click', ()=>{ ccKey.value = bytesToHex(randBytes(32)); recomputeChaCha(); });
+ccRndNonce.addEventListener('click', ()=>{ ccNonce.value = bytesToHex(randBytes(12)); recomputeChaCha(); });
+ccSync.addEventListener('click', ()=>{ /* mirror row-1 decrypt key to prove matching */ keyDec.value = keyEnc.value; recomputePRNG(); });
+
+dlCcEnc.addEventListener('click', ()=>download(ccEnc,'chacha-encrypted.png'));
+dlCcDec.addEventListener('click', ()=>download(ccDec,'chacha-decrypted.png'));
+
+function recomputeChaCha(){
+  if(!origData) return;
+  const k = hexToBytes(ccKey.value); const n = hexToBytes(ccNonce.value);
+  const ctr = (parseInt(ccCtr.value,10)>>>0)||0;
+  if(!k || k.length!==32 || !n || n.length!==12){ ccBad.style.display='block'; ccBad.textContent='Invalid key/nonce format.'; return; }
+  const ksEnc = chacha20Keystream(k, n, ctr, W*H*3);
+  const ccEncData = applyStreamRGB(origData, ksEnc);
+  ccEnc.width=W; ccEnc.height=H; ccEnc.getContext('2d').putImageData(ccEncData,0,0);
+
+  // decrypt uses SAME params — change one and it fails.
+  const ksDec = chacha20Keystream(k, n, ctr, W*H*3);
+  const ccDecData = applyStreamRGB(ccEncData, ksDec);
+  ccDec.width=W; ccDec.height=H; ccDec.getContext('2d').putImageData(ccDecData,0,0);
+
+  // success signal
+  const p = percentEqual(ccDecData, origData);
+  ccOk.style.display = (p===100)?'block':'none';
+  ccBad.style.display = (p===100)?'none':'block';
+  if(p!==100) ccBad.textContent = 'Params mismatch — not fully decrypted.';
+}
+
+/* ===================== Visual: Quarter-Round Animator ===================== */
+const qrCanvas = el('qrCanvas'), qrRun = el('qrRun'), qrA = el('qrA'), qrB = el('qrB'), qrC = el('qrC'), qrD = el('qrD');
+function drawQRStep(ctx, words, highlight=[], caption=''){
+  const w = qrCanvas.width = qrCanvas.clientWidth * devicePixelRatio;
+  const h = qrCanvas.height = qrCanvas.clientHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.clearRect(0,0,w,h);
+  const cols = 4, rows = 1;
+  const cw = qrCanvas.clientWidth/cols, ch = Math.min(90, qrCanvas.clientHeight/rows);
+  const labels = ['a','b','c','d'];
+  for(let i=0;i<4;i++){
+    const x = 12 + i*cw, y=40;
+    ctx.fillStyle = highlight.includes(i)? '#60a5fa' : '#0a0f24';
+    ctx.strokeStyle = '#1e2747';
+    ctx.lineWidth = 2;
+    ctx.fillRect(x, y, cw-24, ch);
+    ctx.strokeRect(x, y, cw-24, ch);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '12px ui-monospace, monospace';
+    ctx.fillText(labels[i], x+6, y+16);
+    ctx.font = '16px ui-monospace, monospace';
+    const hex = words[i].toString(16).padStart(8,'0');
+    ctx.fillText('0x'+hex, x+6, y+40);
+  }
+  ctx.fillStyle = '#e6e9f0'; ctx.font='14px system-ui';
+  ctx.fillText(caption, 12, 20);
+}
+function parseWord(h){ h=h.trim(); if(!/^[0-9a-fA-F]{1,8}$/.test(h)) return 0; return parseInt(h,16)>>>0; }
+qrRun.addEventListener('click', async ()=>{
+  const ctx = qrCanvas.getContext('2d');
+  let a=parseWord(qrA.value), b=parseWord(qrB.value), c=parseWord(qrC.value), d=parseWord(qrD.value);
+  const S=[a,b,c,d]; drawQRStep(ctx,S,[], 'Start: (a,b,c,d)');
+  await wait(650);
+  a=(a+b)>>>0; d^=a; d=rotl32(d,16); drawQRStep(ctx,[a,b,c,d],[0,3],'1) a+=b; d^=a; d<<<=16'); await wait(650);
+  c=(c+d)>>>0; b^=c; b=rotl32(b,12); drawQRStep(ctx,[a,b,c,d],[1,2],'2) c+=d; b^=c; b<<<=12'); await wait(650);
+  a=(a+b)>>>0; d^=a; d=rotl32(d,8);  drawQRStep(ctx,[a,b,c,d],[0,3],'3) a+=b; d^=a; d<<<=8');  await wait(650);
+  c=(c+d)>>>0; b^=c; b=rotl32(b,7);  drawQRStep(ctx,[a,b,c,d],[1,2],'4) c+=d; b^=c; b<<<=7');  await wait(650);
+  drawQRStep(ctx,[a,b,c,d],[],'Result: Quarter-Round(a,b,c,d)');
+});
+function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+/* ========== Wire downloads for ChaCha canvases ========== */
+dlCcEnc.addEventListener('click', ()=>download(ccEnc,'chacha-encrypted.png'));
+dlCcDec.addEventListener('click', ()=>download(ccDec,'chacha-decrypted.png'));
+</script>
+</body>
+</html>
